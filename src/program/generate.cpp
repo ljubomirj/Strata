@@ -12866,7 +12866,13 @@ int main(int argc, char** argv) {
                                      "STRATA_ROUTE_TAIL_SKIP=0 turns it off\n", strata::core::tail_skip_rank(),
                              tse == nullptr ? " (default)" : "", strata::core::tail_skip_rank());
         }
-        if (o.adapt_every > 0 && o.adapt_swaps > 0 && !all_experts_resident)
+        // The adaptive tier moves experts between the file/RAM tier and the VRAM cache, and it ranks them from
+        // `host_res` - the residency table that only the on-device hit path allocates (see graph_hits above:
+        // --expert-profile, the pool, the token graph).  Without it there is nothing to swap INTO, and the tier's
+        // worker dereferenced host_res.data() == nullptr on its first round (SIGSEGV in `strata-adapt`, the
+        // 2026-11-30 macbook2 crashes: the launcher silently dropped --expert-profile, so every context length
+        // looked like "the engine dies above 64K").  No table, no tier.
+        if (o.adapt_every > 0 && o.adapt_swaps > 0 && !all_experts_resident && !host_res.empty())
             drive.d.usage.assign((size_t) (g.n_layers * g.n_expert), 0.0f);
         PcieAuto pcie_auto;
         if (o.pcie_frac_auto && !all_experts_resident && o.batch == 0 && o.peer_device < 0 && (n_stages == 1 || pcie_auto_split_ok())) {
@@ -13186,6 +13192,7 @@ int main(int argc, char** argv) {
         // the VRAM tier follows the conversation (the same rule as the speculative loop below)
         auto adapt = [&]() -> bool {
             if (!pending.empty()) return true;   // the previous swaps are still in flight
+            if (host_res.empty()) return true;   // no residency table: no tier (see the usage sizing above)
             if (remote_opt && !remote_opt->adapt(drive.d.usage, host_res, pending, o.adapt_swaps, *srcp)) return false;
             struct Swap { float gain; int32_t layer, in, out; };
             std::vector<Swap> swaps;
@@ -20702,6 +20709,7 @@ int main(int argc, char** argv) {
         // twice (decayed); each is paired with its layer's least-routed resident expert and swapped when it was
         // routed clearly more often.  Copies run between rounds, when the GPU is idle.
         auto adapt = [&]() -> bool {
+            if (host_res.empty()) return true;   // no residency table: no tier (see the usage sizing above)
             const Clock::time_point ta = Clock::now();
             ++adapt_rounds;
             // STRATA_TRACE_ADAPT: why an adapt round did or did not swap.  Default off, one getenv, and it
