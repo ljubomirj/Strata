@@ -8,6 +8,7 @@ months later without re-deriving it.
 | Branch | `macbook2/13eedf552-adapt-null-residency` (on `ljubomirj/Strata`) |
 | Base | `13eedf552` — "serve: the #4677 stop bound on every backend, not only HIP", engine 0.1.59-metal |
 | Fix commit | `69705ba25` — "metal: the adaptive tier needs the residency table…" |
+| Tag | **`macbook2-prod-2026-11-30`** — annotated tag on `69705ba25`, the compiled commit |
 | This file | the commit after it; **no engine source changes**, the binary built from `69705ba25` is unchanged |
 | Built | `ninja -C build-metal strata`, 3 hunks in `src/program/generate.cpp`, +9/−1 |
 | Runs on | M2 Max (96 GiB), macOS 27.2.1, engine 0.1.59-metal, `SDKROOT=…/MacOSX26.5.sdk` |
